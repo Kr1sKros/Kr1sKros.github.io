@@ -10,3 +10,10 @@ details{scroll-margin-top:135px}.jump{display:flex;gap:10px;margin-top:20px}.jum
 .overview b{color:#315b8c;font-size:15px}
 .overview p{margin:5px 0 0;line-height:1.5}
 @media(max-width:560px){.overview a,.overview summary,.guide{padding:14px 16px}.overview p{font-size:14px}}
+
+.result{align-items:flex-start;padding:20px;overflow-wrap:anywhere}
+.result .trail{color:#556981;font-size:13px;margin-bottom:6px}
+.result .excerpt{font-size:15px;color:#34455b;margin-top:6px;line-height:1.55}
+.result>svg{align-self:center}
+mark{font-weight:750;color:#18283c;background:#ffe5ac;border-radius:3px}
+@media(max-width:560px){.result{padding:15px}.result>svg{display:none}}

@@ -107,6 +107,7 @@ for(const [template,source] of [[1,14],[2,13],[4,11],[5,15],[6,16],[7,12],[9,17]
 function render(){
 ;[p=0,f,r]=location.hash.slice(1).split('/').filter(Boolean).map(Number)
 if(!pages[p])p=0
+const query=input.value.trim()
 input.value=''
 document.body.classList.remove('open')
 let [label,h,desc,groups]=pages[p]
@@ -120,7 +121,7 @@ out.innerHTML='<a class="back" href="#'+p+'">← &nbsp; '+label+'</a><h1>'+esc(t
 (related[f]?'<h2>Oral defence</h2>'+related[f].map(qa).join(''):'')+
 (path.endsWith('png')?'<img src="'+link+'">':'')+
 (f===29?questions.map((_,i)=>qa(i)).join(''):group('Source text',rows.map(([a,b],i)=>'<section id="r'+i+'" class="'+(r===i?'hit':'')+'">'+(a?'<strong>'+esc(a)+'</strong>':'')+'<p>'+esc(b||(!a||!rows.some(x=>x[1])?'Visual material is available in the local edition.':''))+'</p></section>').join('')))
-if(selected){let target=$((f===29?'#q':'#r')+r);if(target){target.open=true;target.scrollIntoView()}}else scrollTo(0,0)
+reveal(selected,query)
 return
 }
 out.innerHTML='<h1>'+label+'</h1>'+(p<2?'<div class="hero '+(p?'toy':'')+'"><strong>PART 0'+(p+1)+'</strong><h3>'+h+'</h3><div>'+desc+'</div><a href="#'+p+'/'+(p?8:3)+'">View exam brief &nbsp; ↗</a></div>':'<p>'+desc+'</p>')+
@@ -131,13 +132,80 @@ scrollTo(0,0)
 }
 const clean=s=>s.toLowerCase().replace(/(\d),(?=\d{3})/g,'$1').replace(/\s+/g,' ')
 const index=ids.flatMap(i=>[[i,-1,[title(i),name(i),shortNotes[i]||'',...(notes[i]||[]).slice(1)].join(' ')],...files[i][1].map(([a,b],j)=>[i,j,a+' '+b])]).map(x=>[...x,clean(x[2])])
+function ranges(text,words){
+ const offsets=[],normalized=clean(text)
+ for(let i=0;i<text.length;i++){
+  if(text[i]===','&&/\d/.test(text[i-1])&&/^\d{3}/.test(text.slice(i+1,i+4)))continue
+  if(/\s/.test(text[i])&&i&&/\s/.test(text[i-1]))continue
+  offsets.push(i)
+ }
+ offsets.push(text.length)
+ const found=[]
+ for(const word of words){
+  for(let pos=normalized.indexOf(word);pos>=0;pos=normalized.indexOf(word,pos+word.length)){
+   found.push([offsets[pos],offsets[pos+word.length]])
+  }
+ }
+ return merge(found)
+}
+function merge(items){
+ const output=[]
+ for(const pair of items.sort((a,b)=>a[0]-b[0])){
+  const prev=output.at(-1)
+  if(prev&&prev[1]>=pair[0])prev[1]=Math.max(prev[1],pair[1])
+  else output.push(pair)
+ }
+ return output
+}
+function highlight(text,words){
+ let html='',cursor=0
+ for(const [start,end] of ranges(text,words)){
+  html+=esc(text.slice(cursor,start))+'<mark>'+esc(text.slice(start,end))+'</mark>'
+  cursor=end
+ }
+ return html+esc(text.slice(cursor))
+}
+function excerpt(text,q,words){
+ text=text.replace(/\s+/g,' ').trim()
+ const terms=clean(text).includes(q)?[q]:words
+ const windows=merge(terms.map(term=>{
+  const [a,b]=ranges(text,[term])[0]
+  let start=Math.max(0,a-68),end=Math.min(text.length,b+100)
+  while(start&&a-start<88&&text[start-1]!==' ')start--
+  while(end<text.length&&end-b<120&&text[end]!==' ')end++
+  return [start,end]
+ }))
+ return (windows[0][0]?'… ':'')+windows.map(([a,b])=>highlight(text.slice(a,b),words)).join(' … ')+(windows.at(-1)[1]<text.length?' …':'')
+}
+function searchResult([i,j,text],q,words){
+ const [path,rows]=files[i]
+ const location=j<0?'Overview':i===29?rows[j][0]+' · Q'+(j%30+1):rows[j][0]||'Paragraph '+(j+1)
+ const origin=path.startsWith('Exam/submission/')?path.split('/').slice(2,-1).join(' · '):path.split('/')[0]
+ return '<a class="row result" href="#'+p+'/'+i+'/'+j+'"><div><div class="trail">'+esc(origin)+' · '+esc(location)+'</div><b>'+highlight(title(i),words)+'</b><div class="excerpt">'+excerpt(text,q,words)+'</div></div>'+arrow+'</a>'
+}
+function reveal(selected,query){
+ const target=selected?document.getElementById((f===29?'q':'r')+r):null
+ if(target)target.open=true
+ let first
+ if(query){
+  const words=clean(query).split(' ')
+  const nodes=target?target.querySelectorAll('summary,strong,p'):out.querySelectorAll('h1,.guide strong,.guide p')
+  for(const node of nodes){
+   node.innerHTML=highlight(node.textContent,words)
+   first??=node.querySelector('mark')
+  }
+ }
+ if(first)first.scrollIntoView({block:'center'})
+ else if(target)target.scrollIntoView()
+ else scrollTo(0,0)
+}
 input.oninput=()=>{
 const q=clean(input.value.trim())
 if(!q){render();return}
 const words=q.split(' ')
 let results=index.filter(x=>words.every(w=>x[3].includes(w))).sort((a,b)=>score(b)-score(a))
 function score([i,j,,v]){return (j<0?6:0)+(v.includes(q)?3:0)+(i>=10&&i<=23?2:0)+(i===29?1:0)}
-out.innerHTML='<h1>Search results</h1><p>'+results.length+' matches across all materials</p><div class="list">'+results.map(([i,j,v,w])=>{let n=Math.max(0,w.indexOf(words[0])-45);return row(i,(n?'…':'')+v.slice(n,n+170),j,title(i)+(j>=0?' · '+(files[i][1][j][0]||'Paragraph '+(j+1)):''))}).join('')+'</div>'
+out.innerHTML='<h1>Search results</h1><p>'+results.length+' matches across all materials</p><div class="list">'+results.map(item=>searchResult(item,q,words)).join('')+'</div>'
 scrollTo(0,0)
 }
 window.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'||e.key==='/'&&document.activeElement!==input){e.preventDefault();input.select();input.focus()}if(e.key==='Escape'){input.blur();render()}if(e.key==='Enter'&&document.activeElement===input&&input.value)$('.row')?.click()}
