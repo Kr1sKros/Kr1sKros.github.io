@@ -104,6 +104,42 @@ const shortNotes={
 shortNotes[47]=shortNotes[46]
 for(const [template,source] of [[1,14],[2,13],[4,11],[5,15],[6,16],[7,12],[9,17]])shortNotes[template]='Original template for '+notes[source][1].toLowerCase()+'. Use the submitted '+title(source)+' for the team’s decisions.'
 
+// The first 30 practice questions follow the order of the Part I submission.
+const pmParts=[
+ [1.1,'Initiation','Charter & stakeholders',0,6,'25 meetings · 24 March','We fixed the opening date and defined success through qualified CRM bookings. Kari approves baseline changes. Anders owns the commercial outcome.'],
+ [1.2,'Planning','CPM, cost & risk',6,18,'Day 57 · NOK 30,000 reserve','We cut three days from the critical path for NOK 22,000. Another NOK 6,000 protected the permit schedule. Our proposed direct cost was NOK 1,370,000.'],
+ [1.3,'Day 25','EVM & recovery',18,30,'SPI 0.525 · CPI 0.683','Use the approved BAC of NOK 1,364,000. PV was 493,250, EV was 259,000 and AC was 379,000. The permit cost us one day. Our forecast was NOK 1,384,000.']
+]
+const pmTopics=[
+ '25 meetings','Success criteria','Scope trade-offs','Break room','Decision rights','Hybrid approach',
+ 'WBS · 100% rule','CPM & float','Crashing O + H','Crashing B','Permit estimate','Excel formulas',
+ 'Budget · 2.2%','Shared reserve','Risk score','Early recruitment','Fixed price','Expedite G',
+ 'PV · EV · AC','Progress on P','SPI vs delay','Adjusted CPI','Cost overrun','EAC forecast',
+ 'Permit delay','Overlap E + F','Fallback timing','Manual export','Sprint 4','CEO memo'
+]
+function pmNav(active){
+ return '<nav class="pmnav" aria-label="Project management sections">'+pmParts.map(([id,t,sub])=>
+  '<a href="#0/'+id+'"'+(active===id?' aria-current="page"':'')+'><b>'+id+' '+t+'</b><small>'+sub+'</small></a>').join('')+'</nav>'
+}
+function pmView(part,choice){
+ const [id,t,,start,end,headline,short]=part
+ const selected=Number.isInteger(choice)&&choice>start&&choice<=end?choice-1:-1
+ const groupIndex=pmParts.indexOf(part)
+ const sources=pages[0][3][groupIndex].slice(2).concat([21,3])
+ const topics=pmTopics.slice(start,end).map((topic,k)=>{
+  const i=k+start
+  return '<a '+(i===selected?'aria-current="true" ':'')+'href="#0/'+id+'/'+(i+1)+'">'+topic+'</a>'
+ }).join('')
+ let answer='<div class="pmanswer"><strong>'+headline+'</strong><p>'+short+'</p></div>'
+ if(selected>=0){
+  const [prompt,model]=questions[selected][1].split('Model answer. ')
+  const [q,follow]=prompt.split('Follow-up. ')
+  answer='<div class="pmanswer"><strong>'+pmTopics[selected]+'</strong><h2>'+esc(q.replace(/^\d+\. /,''))+'</h2><p>'+esc(model)+'</p><details><summary>Examiner follow-up</summary><p>'+esc(follow)+'</p></details></div>'
+ }
+ return pmNav(id)+answer+'<h2>'+id+' · '+t+' questions</h2><div class="pmtopics">'+topics+(id===1.3?'<a href="#0/1.2/18">Expedite G</a><a href="#0/1.2/10">Baseline change</a>':'')+'</div>'+
+ group('Files & calculations',sources.map(i=>row(i)).join(''))+'<a class="pmall" href="#0">← All project management files</a>'
+}
+
 function render(){
 ;[p=0,f,r]=location.hash.slice(1).split('/').filter(Boolean).map(Number)
 if(!pages[p])p=0
@@ -113,10 +149,17 @@ document.body.classList.remove('open')
 let [label,h,desc,groups]=pages[p]
 $('aside').innerHTML='<a class="brand" href="#0"><i>'+book+'</i>IND416</a>'+pages.map(([t],i)=>(['Exam assignment','','Course content','','Study tools','',''][i]?'<h4>'+['Exam assignment','','Course content','','Study tools','',''][i]+'</h4>':'')+'<a class="nav '+(i===p?'on':'')+'" href="#'+i+'">'+[folder,folder,book,book,grid,chat,folder][i]+t+'</a>').join('')+'<footer><u></u> Study library</footer>'
 $('#crumb').innerHTML=(p<2?'Exam assignment':p<4?'Course content':'Study tools')+arrow+'<a href="#'+p+'">'+label+'</a>'
+const part=p===0&&pmParts.find(x=>x[0]===f)
+if(part){
+ out.innerHTML=pmView(part,r)
+ scrollTo(0,0)
+ return
+}
+const activePart=p===0&&pmParts.find((_,j)=>pages[0][3][j].slice(2).includes(f))
 if(files[f]?.[0]){
 let [path,rows]=files[f],info=notes[f]||[],link=encodeURI(path)
 let selected=r!=null&&r>=0
-out.innerHTML='<a class="back" href="#'+p+'">← &nbsp; '+label+'</a><h1>'+esc(title(f))+'</h1><small>'+esc(name(f))+'</small>'+
+out.innerHTML=(p===0?pmNav(activePart?.[0]):'')+'<a class="back" href="#'+p+'">← &nbsp; '+label+'</a><h1>'+esc(title(f))+'</h1><small>'+esc(name(f))+'</small>'+
 [info[2]||shortNotes[f]||info[1],...info.slice(3)].map((v,i)=>'<section class="guide"><strong>'+['Quick summary',name(f).endsWith('xlsx')&&![15,17].includes(f)?'Excel walkthrough':'Decision logic','Governance'][i]+'</strong>'+v.split('\n').map(l=>'<p>'+esc(l)+'</p>').join('')+'</section>').join('')+
 (related[f]?'<h2>Oral defence</h2>'+related[f].map(qa).join(''):'')+
 (path.endsWith('png')?'<img src="'+link+'">':'')+
@@ -124,7 +167,7 @@ out.innerHTML='<a class="back" href="#'+p+'">← &nbsp; '+label+'</a><h1>'+esc(t
 reveal(selected,query)
 return
 }
-out.innerHTML='<h1>'+label+'</h1>'+(p<2?'<div class="hero '+(p?'toy':'')+'"><strong>PART 0'+(p+1)+'</strong><h3>'+h+'</h3><div>'+desc+'</div><a href="#'+p+'/'+(p?8:3)+'">View exam brief &nbsp; ↗</a></div>':'<p>'+desc+'</p>')+
+out.innerHTML=(p===0?pmNav():'')+'<h1>'+label+'</h1>'+(p<2?'<div class="hero '+(p?'toy':'')+'"><strong>PART 0'+(p+1)+'</strong><h3>'+h+'</h3><div>'+desc+'</div><a href="#'+p+'/'+(p?8:3)+'">View exam brief &nbsp; ↗</a></div>':'<p>'+desc+'</p>')+
 overview(p)+
 (p===1?group('Kraljic matrix',[10,17,24,31].map((i,j)=>{const ix=files[23][1].findIndex(([a,b])=>b.startsWith((3+j)+'. '));return row(23,['Strategic','Bottleneck','Leverage','Non-critical'][j],ix,['Batteries','Microcontrollers','Sheet steel','Routine purchases'][j])}).join('')):'')+
 (p===5?'<div class="jump"><button onclick="document.getElementById(&quot;q0&quot;).scrollIntoView()">Project management · 30</button><button onclick="document.getElementById(&quot;q30&quot;).scrollIntoView()">Procurement · 24</button></div>'+questions.map(([t],i)=>(i%6===0?'<h2>'+(i<30?'PM':'Procurement')+' · '+t+'</h2>':'')+qa(i)).join('')+group('Practice material',[24,25,26,27,28,29].map(i=>row(i)).join('')):groups.map(([n,t,...list])=>group(t,list.map(i=>row(i)).join(''),n)).join(''))
